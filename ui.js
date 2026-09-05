@@ -1,0 +1,82 @@
+export const $ = (id) => document.getElementById(id);
+
+export function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+let toastTimer = 0;
+
+export function status(text, tone = '') {
+  const toast = $('status');
+  toast.textContent = text;
+  toast.className = `toast show ${tone}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.className = `toast ${tone}`; }, tone === 'bad' ? 6000 : 3200);
+}
+
+let sheetReturn = null;
+let sheetClosed = null;
+let pendingClose = 0;
+
+// one sheet at a time: opening another swaps its content in place. Resolves with the close answer.
+export function openSheet({ title, text = '', body = [], actions = [], tall = false, focus = null }) {
+  const wasOpen = sheetIsOpen() || Boolean(pendingClose);
+  clearTimeout(pendingClose);
+  pendingClose = 0;
+  if (sheetClosed) {
+    const done = sheetClosed;
+    sheetClosed = null;
+    done(false);
+  }
+  $('sheet-title').textContent = title;
+  $('sheet-text').textContent = text;
+  $('sheet-text').hidden = !text;
+  $('sheet-body').replaceChildren(...body);
+  $('sheet-actions').replaceChildren(...actions);
+  $('sheet').classList.toggle('tall', tall);
+  if (!wasOpen || !sheetReturn) sheetReturn = document.activeElement;
+  $('sheet').inert = false;
+  $('view-moodle').inert = true;
+  $('foot').inert = true;
+  document.querySelector('.app').classList.remove('sheet-closing');
+  document.querySelector('.app').classList.add('sheet-open');
+  // without preventScroll, focusing inside the sliding sheet scrolls the whole popup behind it
+  (focus || actions[0] || $('sheet-close')).focus({ preventScroll: true });
+  return new Promise((resolve) => { sheetClosed = resolve; });
+}
+
+// resolves right away; only the slide-down waits, so a sheet opened next replaces this one in place
+export function closeSheet(answer = false) {
+  if ($('sheet').inert) return;
+  const done = sheetClosed;
+  sheetClosed = null;
+  $('sheet').inert = true;
+  $('view-moodle').inert = false;
+  $('foot').inert = false;
+  if (sheetReturn && sheetReturn.isConnected) sheetReturn.focus({ preventScroll: true });
+  document.querySelector('.app').classList.add('sheet-closing');
+  pendingClose = setTimeout(() => {
+    pendingClose = 0;
+    document.querySelector('.app').classList.remove('sheet-open', 'sheet-closing');
+  }, 60);
+  if (done) done(answer);
+}
+
+export function sheetIsOpen() {
+  return !$('sheet').inert;
+}
+
+$('sheet-close').addEventListener('click', () => closeSheet(false));
+$('scrim').addEventListener('click', () => closeSheet(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && sheetIsOpen()) {
+    e.preventDefault();
+    closeSheet(false);
+  }
+});
+
+export function shortRelease(release) {
+  return String(release).replace(/\s*\(Build:.*\)\s*$/, '');
+}

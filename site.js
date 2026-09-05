@@ -1,0 +1,98 @@
+// requests run inside the tab as the signed-in user, so Moodle does its own permission checks
+
+import { pageContext, parseRelease, parsePendingUpgrade } from './moodle.js';
+
+function probePage() {
+  const marker = 'M.cfg = ';
+  let cfgText = null;
+  for (const script of document.scripts) {
+    const text = script.textContent;
+    const at = text.indexOf(marker);
+    if (at !== -1) {
+      cfgText = text.slice(at + marker.length);
+      break;
+    }
+  }
+  return {
+    cfgText,
+    bodyId: document.body ? document.body.id : '',
+    bodyClass: document.body ? document.body.className : '',
+    url: location.href,
+    // site admins get the "Site administration" link in the primary navigation
+    hasAdmin: Boolean(document.querySelector('a[href*="/admin/search.php"]')),
+    // the edit mode switch is only rendered for people who can edit this page; before 4.0 it was a button
+    canEdit: Boolean(document.querySelector('input[name="setmode"], form input[name="edit"]')),
+    legacyEditUrl: (() => {
+      const form = document.querySelector('form input[name="edit"]')?.form;
+      return form ? `${form.action}?${new URLSearchParams(new FormData(form))}` : '';
+    })(),
+    // Moodle 5.0 and older have no user id in M.cfg
+    pageUserId: Number(/[?&]id=(\d+)/.exec(document.querySelector('.usermenu a[href*="/user/profile.php?id="]')?.href || '')?.[1]
+      || document.querySelector('.popover-region[data-userid]')?.dataset.userid || 0),
+    hasLogout: Boolean(document.querySelector('a[href*="/login/logout.php"]')),
+    // the user menu offers "Return to my normal role" only while switched
+    switchedRole: Boolean(document.querySelector('a[href*="switchrole=0"]')),
+    // while logged in as someone, the user menu shows the real user's avatar next to theirs
+    loggedInAs: Boolean(document.querySelector('.avatar.realuser, .meta.viewingas')),
+    // guests count as logged in to Moodle; only real accounts get a log out link
+    guest: !document.querySelector('a[href*="/login/logout.php"]') && Boolean(document.querySelector('a[href*="/login/index.php"]')),
+    loggedInAsName: (document.querySelector('.meta.viewingas .value')?.textContent || '').trim()
+  };
+}
+
+async function pageRequest(url, method, fields) {
+  const init = { method, credentials: 'same-origin' };
+  if (fields) init.body = new URLSearchParams(fields);
+  const res = await fetch(url, init);
+  return { status: res.status, url: res.url, html: await res.text() };
+}
+
+export async function probe(tabId) {
+  const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: probePage });
+  return frame && frame.result ? pageContext(frame.result) : null;
+}
+
+export async function request(tabId, url, method = 'GET', fields = null) {
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId }, func: pageRequest, args: [url, method, fields]
+  });
+  if (!frame || !frame.result) throw new Error('The page did not answer.');
+  return frame.result;
+}
+
+/** fetches a Moodle page as the signed-in user and parses it. Throws NotAdminError on a login redirect. */
+export async function fetchDoc(tabId, url) {
+  const res = await request(tabId, url);
+  if (landedOnLogin(res)) throw new NotAdminError();
+  if (res.status >= 400) throw new Error(`Moodle answered ${res.status}.`);
+  return { doc: parse(res.html), url: res.url };
+}
+
+export class NotAdminError extends Error {
+  constructor() {
+    super('Sign in as a site administrator for this.');
+  }
+}
+
+export function landedOnLogin(res) {
+  return /\/login\/index\.php/.test(res.url) || /id="page-login-index"/.test(res.html);
+}
+
+function adminUrl(ctx, path) {
+  return `${ctx.wwwroot}/${ctx.admin}/${path}`;
+}
+
+// DOMParser exists in the popup, not the service worker, so only the popup reads pages.
+export function parse(html) {
+  return new DOMParser().parseFromString(html, 'text/html');
+}
+
+/** { state: 'ok', version, release } | { state: 'pending', release } | { state: 'denied' } */
+export async function readVersion(tabId, ctx) {
+  const res = await request(tabId, adminUrl(ctx, 'index.php'));
+  if (landedOnLogin(res)) return { state: 'denied' };
+  const pending = parsePendingUpgrade(res.html);
+  if (pending) return { state: 'pending', ...pending };
+  const release = parseRelease(res.html);
+  return release ? { state: 'ok', ...release } : { state: 'denied' };
+}
