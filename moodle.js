@@ -107,3 +107,76 @@ export function guessEnv(hostname) {
 export function underRoot(url, wwwroot) {
   return url === wwwroot || String(url).startsWith(`${wwwroot}/`) || String(url).startsWith(`${wwwroot}?`);
 }
+
+// paths are relative to wwwroot
+export function jumpLinks(ctx) {
+  const a = ctx.admin;
+  const links = [
+    { group: 'Site', label: 'Site administration', path: `/${a}/search.php` },
+    { group: 'Site', label: 'Notifications', path: `/${a}/index.php` },
+    { group: 'Site', label: 'Plugins overview', path: `/${a}/plugins.php` },
+    { group: 'Site', label: 'Purge caches page', path: `/${a}/purgecaches.php` },
+    { group: 'Site', label: 'Cache configuration', path: '/cache/admin.php' },
+    { group: 'Site', label: 'Scheduled tasks', path: `/${a}/tool/task/scheduledtasks.php` },
+    { group: 'Site', label: 'Debugging settings', path: `/${a}/settings.php?section=debugging` },
+    { group: 'Site', label: 'Themes', path: `/${a}/themeselector.php` },
+    { group: 'Site', label: 'Browse users', path: `/${a}/user.php` },
+    { group: 'Site', label: 'Language customisation', path: `/${a}/tool/customlang/index.php` },
+    { group: 'Site', label: 'Environment', path: `/${a}/environment.php` },
+    { group: 'Site', label: 'Site logs', path: `/report/log/index.php?id=${ctx.siteId}` }
+  ];
+  if (ctx.courseId) {
+    const id = ctx.courseId;
+    links.push(
+      { group: 'Course', label: 'Course page', path: `/course/view.php?id=${id}` },
+      { group: 'Course', label: 'Course settings', path: `/course/edit.php?id=${id}` },
+      { group: 'Course', label: 'Participants', path: `/user/index.php?id=${id}` },
+      { group: 'Course', label: 'Enrolment methods', path: `/enrol/instances.php?id=${id}` },
+      { group: 'Course', label: 'Gradebook setup', path: `/grade/edit/tree/index.php?id=${id}` },
+      { group: 'Course', label: 'Grader report', path: `/grade/report/grader/index.php?id=${id}` },
+      { group: 'Course', label: 'Course logs', path: `/report/log/index.php?id=${id}` },
+      { group: 'Course', label: 'Backup course', path: `/backup/backup.php?id=${id}` },
+      { group: 'Course', label: 'Reset course', path: `/course/reset.php?id=${id}` },
+      { group: 'Course', label: 'Groups', path: `/group/index.php?id=${id}` },
+      { group: 'Course', label: 'Course completion settings', path: `/course/completion.php?id=${id}` },
+      { group: 'Course', label: 'Activity completion report', path: `/report/progress/index.php?course=${id}` },
+      { group: 'Course', label: 'Activity report', path: `/report/outline/index.php?id=${id}` },
+      { group: 'Course', label: 'Course participation', path: `/report/participation/index.php?id=${id}` }
+    );
+    if (ctx.courseContextId) {
+      links.push({ group: 'Course', label: 'Recycle bin', path: `/${a}/tool/recyclebin/index.php?contextid=${ctx.courseContextId}` });
+    }
+  }
+  if (ctx.cmid) {
+    if (ctx.modname) {
+      links.push({ group: 'Activity', label: 'Activity page', path: `/mod/${ctx.modname}/view.php?id=${ctx.cmid}` });
+    }
+    links.push({ group: 'Activity', label: 'Activity settings', path: `/course/modedit.php?update=${ctx.cmid}` });
+    if (ctx.courseId) {
+      links.push({ group: 'Activity', label: 'Backup activity', path: `/backup/backup.php?id=${ctx.courseId}&cm=${ctx.cmid}` });
+    }
+  }
+  if (ctx.categoryId && !ctx.courseId) {
+    links.push({ group: 'Category', label: 'Manage this category', path: `/course/management.php?categoryid=${ctx.categoryId}` });
+  }
+  if (ctx.contextId) {
+    const c = ctx.contextId;
+    links.push(
+      { group: 'This context', label: 'Permissions', path: `/${a}/roles/permissions.php?contextid=${c}` },
+      { group: 'This context', label: 'Check permissions', path: `/${a}/roles/check.php?contextid=${c}` },
+      { group: 'This context', label: 'Assign roles', path: `/${a}/roles/assign.php?contextid=${c}` },
+      { group: 'This context', label: 'Filters', path: `/filter/manage.php?contextid=${c}` }
+    );
+  }
+  return links;
+}
+
+/** case-insensitive, every typed word must appear in group or label. */
+export function filterLinks(links, query) {
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return links;
+  return links.filter((l) => {
+    const hay = `${l.group} ${l.label}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}

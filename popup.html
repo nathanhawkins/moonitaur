@@ -30,6 +30,28 @@
           <span class="banner-sub" id="update"><span class="sk sk-dark" style="width: 92px; height: 10px"></span></span>
         </span>
       </button>
+
+      <label class="search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="text" id="jump" placeholder="Search courses, people, plugins, pages" aria-label="Search courses, people, plugins, actions and pages" aria-controls="results" autocomplete="off" spellcheck="false">
+        <kbd>⌘K</kbd>
+      </label>
+
+      <nav class="tabs" role="tablist" aria-label="Sections" id="tabs">
+        <button role="tab" id="tab-go" aria-controls="panel-go" aria-selected="true">Go to</button>
+      </nav>
+      <div class="tabs filters" role="radiogroup" aria-label="Search in" id="filters" hidden></div>
+
+      <main class="panels">
+        <section role="tabpanel" id="panel-go" aria-labelledby="tab-go">
+          <div class="card list" id="links"></div>
+          <div class="pair">
+            <button class="outline" id="pin-page">Pin this page</button>
+          </div>
+        </section>
+
+        <section id="results" class="card list" aria-label="Search results" hidden></section>
+      </main>
     </div>
 
     <footer class="foot" id="foot" hidden>

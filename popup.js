@@ -1,6 +1,7 @@
 import { guessEnv } from './moodle.js';
 import { probe, readVersion } from './site.js';
-import { $, el, openSheet, shortRelease } from './ui.js';
+import { $, el, openSheet, watchSheet, shortRelease } from './ui.js';
+import { setupSearch, isSearching, loadPins, renderGoTo, pinThisPage } from './search.js';
 
 const VERSION_TTL = 60 * 60 * 1000;
 const ENV_LABELS = { local: 'Local site', staging: 'Staging site', live: 'Live site' };
@@ -8,11 +9,15 @@ const ICONS = {
   moodle: { path: { 16: 'icons/16.png', 32: 'icons/32.png' }, title: 'Moonitaur: this is a Moodle site' },
   other: { path: { 16: 'icons/off-16.png', 32: 'icons/off-32.png' }, title: 'Moonitaur: not a Moodle page' }
 };
+const LAST_VIEW_MS = 15 * 60 * 1000;
 
+// tab modules add their palette actions to `actions`
 const app = {
   tab: null,
   ctx: null,
   site: null,
+  actions: [],
+  views: {},
   navigate(url, newTab) {
     if (newTab) {
       chrome.tabs.create({ url, index: app.tab.index + 1 });
@@ -28,6 +33,48 @@ const app = {
     await chrome.storage.local.set({ sites });
   }
 };
+
+const TABS = ['go'];
+let currentTab = 'go';
+
+const visibleTabs = () => TABS.filter((id) => !$(`tab-${id}`).hidden);
+
+function showTab(name) {
+  currentTab = name;
+  for (const id of TABS) {
+    const button = $(`tab-${id}`);
+    button.setAttribute('aria-selected', String(id === name));
+    button.tabIndex = id === name ? 0 : -1;
+  }
+  renderPanels();
+  remember();
+}
+
+function renderPanels() {
+  const searching = isSearching();
+  $('tabs').hidden = searching;
+  $('filters').hidden = !searching;
+  for (const id of TABS) $(`panel-${id}`).hidden = searching || id !== currentTab;
+  $('results').hidden = !searching;
+}
+
+for (const id of TABS) {
+  $(`tab-${id}`).addEventListener('click', () => {
+    $('jump').value = '';
+    showTab(id);
+  });
+}
+
+$('tabs').addEventListener('keydown', (e) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
+  const tabs = visibleTabs();
+  const next = tabs[(Math.max(0, tabs.indexOf(currentTab)) + step + tabs.length) % tabs.length];
+  $(`tab-${next}`).click();
+  $(`tab-${next}`).focus();
+});
+
+setupSearch(app, renderPanels);
 
 let versionInfo = null;
 
@@ -108,6 +155,7 @@ async function showSiteSheet() {
   notes.addEventListener('change', () => app.saveSite({ notes: notes.value }));
 
   openSheet({
+    view: 'site',
     title: ctx.wwwroot.replace(/^https?:\/\//, ''),
     tall: true,
     body: [
@@ -118,6 +166,68 @@ async function showSiteSheet() {
 }
 
 $('env-change').addEventListener('click', showSiteSheet);
+app.views.site = showSiteSheet;
+
+let openView = null;
+let pendingFields = null;
+
+function sheetFields() {
+  const fields = [...$('sheet-body').querySelectorAll('input[id], select[id], textarea[id]')].filter((f) => f.type !== 'checkbox' && f.type !== 'radio');
+  return Object.fromEntries(fields.map((f) => [f.id, f.value]));
+}
+
+function remember() {
+  if (!app.ctx || $('view-moodle').hidden) return;
+  chrome.storage.session.set({
+    lastView: {
+      wwwroot: app.ctx.wwwroot,
+      tab: currentTab,
+      query: $('jump').value,
+      view: openView,
+      fields: openView ? sheetFields() : {},
+      at: Date.now()
+    }
+  });
+}
+
+// tools that load show a skeleton first, so fields are filled in as each one appears
+function fillFields(view) {
+  if (!pendingFields || pendingFields.view !== view) {
+    pendingFields = null;
+    return;
+  }
+  for (const [id, value] of Object.entries(pendingFields.values)) {
+    const field = $(id);
+    if (!field || !$('sheet-body').contains(field)) continue;
+    delete pendingFields.values[id];
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}
+
+watchSheet((view) => {
+  openView = view;
+  fillFields(view);
+  remember();
+});
+$('sheet-body').addEventListener('input', remember);
+$('jump').addEventListener('input', remember);
+// the popup can close without warning, so "last open" is kept within a minute
+setInterval(remember, 60 * 1000);
+
+function restore(last) {
+  if (!last || Date.now() - last.at > LAST_VIEW_MS || last.wwwroot !== app.ctx.wwwroot) return;
+  if (visibleTabs().includes(last.tab)) showTab(last.tab);
+  if (last.query) {
+    $('jump').value = last.query;
+    $('jump').dispatchEvent(new Event('input'));
+  }
+  const reopen = last.view && app.views[last.view];
+  if (!reopen) return;
+  pendingFields = { view: last.view, values: last.fields };
+  reopen();
+}
 
 function showSignedOut() {
   $('view-signedout').hidden = false;
@@ -154,7 +264,17 @@ async function init() {
   $('foot').hidden = false;
   if (!ctx.signedIn) return showSignedOut();
   $('view-moodle').hidden = false;
-  await showVersion(false);
+
+  const { lastView } = await chrome.storage.session.get('lastView');
+  showTab('go');
+  await loadPins();
+  renderGoTo();
+  $('pin-page').addEventListener('click', pinThisPage);
+  $('jump').focus();
+
+  const work = [showVersion(false)];
+  restore(lastView);
+  await Promise.all(work);
 }
 
 init();

@@ -19,10 +19,16 @@ export function status(text, tone = '') {
 let sheetReturn = null;
 let sheetClosed = null;
 let pendingClose = 0;
+let sheetView = null;
+let onSheetChange = () => {};
+
+// `view` names a sheet the popup can reopen later
+export const watchSheet = (fn) => { onSheetChange = fn; };
 
 // one sheet at a time: opening another swaps its content in place. Resolves with the close answer.
-export function openSheet({ title, text = '', body = [], actions = [], tall = false, focus = null }) {
+export function openSheet({ view = null, title, text = '', body = [], actions = [], tall = false, focus = null }) {
   const wasOpen = sheetIsOpen() || Boolean(pendingClose);
+  if (view || !wasOpen) sheetView = view;
   clearTimeout(pendingClose);
   pendingClose = 0;
   if (sheetClosed) {
@@ -44,6 +50,7 @@ export function openSheet({ title, text = '', body = [], actions = [], tall = fa
   document.querySelector('.app').classList.add('sheet-open');
   // without preventScroll, focusing inside the sliding sheet scrolls the whole popup behind it
   (focus || actions[0] || $('sheet-close')).focus({ preventScroll: true });
+  onSheetChange(sheetView);
   return new Promise((resolve) => { sheetClosed = resolve; });
 }
 
@@ -57,6 +64,8 @@ export function closeSheet(answer = false) {
   $('foot').inert = false;
   if (sheetReturn && sheetReturn.isConnected) sheetReturn.focus({ preventScroll: true });
   document.querySelector('.app').classList.add('sheet-closing');
+  sheetView = null;
+  onSheetChange(null);
   pendingClose = setTimeout(() => {
     pendingClose = 0;
     document.querySelector('.app').classList.remove('sheet-open', 'sheet-closing');

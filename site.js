@@ -47,6 +47,14 @@ async function pageRequest(url, method, fields) {
   return { status: res.status, url: res.url, html: await res.text() };
 }
 
+async function pageService(url, body) {
+  const res = await fetch(url, {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' }, body
+  });
+  return { status: res.status, text: await res.text() };
+}
+
 export async function probe(tabId) {
   const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: probePage });
   return frame && frame.result ? pageContext(frame.result) : null;
@@ -66,6 +74,37 @@ export async function fetchDoc(tabId, url) {
   if (landedOnLogin(res)) throw new NotAdminError();
   if (res.status >= 400) throw new Error(`Moodle answered ${res.status}.`);
   return { doc: parse(res.html), url: res.url };
+}
+
+// functions newer than Moodle 3.9; older sites do not have them in their function list
+const ADDED_IN = { core_user_search_identity: '3.11' };
+
+export class OldMoodleError extends Error {
+  constructor(version) {
+    super(`Needs Moodle ${version} or newer. Ask your site administrator about upgrading.`);
+  }
+}
+
+export async function service(tabId, ctx, methodname, args) {
+  const url = `${ctx.wwwroot}/lib/ajax/service.php?sesskey=${encodeURIComponent(ctx.sesskey)}&info=${encodeURIComponent(methodname)}`;
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId }, func: pageService, args: [url, JSON.stringify([{ index: 0, methodname, args }])]
+  });
+  if (!frame || !frame.result) throw new Error('The page did not answer.');
+  let reply;
+  try {
+    reply = JSON.parse(frame.result.text);
+  } catch {
+    throw new Error(`Moodle answered ${frame.result.status} to ${methodname}.`);
+  }
+  const first = Array.isArray(reply) ? reply[0] : reply;
+  if (!first || first.error) {
+    // a function the site does not have fails the whole request, as a bare { error, errorcode }
+    const ex = first?.exception || { message: typeof first?.error === 'string' ? first.error : '', errorcode: first?.errorcode };
+    if (ex.errorcode === 'invalidrecord' && ADDED_IN[methodname]) throw new OldMoodleError(ADDED_IN[methodname]);
+    throw new Error(ex.message || `Moodle refused ${methodname}.`);
+  }
+  return first.data;
 }
 
 export class NotAdminError extends Error {
