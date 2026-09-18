@@ -86,6 +86,21 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/** asks inside a sheet. Live sites always ask; `always` asks everywhere, for things that are hard to undo. */
+export function confirmAction(env, title, { always = false, text, yes = 'Do it' } = {}) {
+  if (!always && env !== 'live') return Promise.resolve(true);
+  const ok = el('button', { className: 'primary', id: 'confirm-yes', textContent: yes });
+  const no = el('button', { className: 'outline', id: 'confirm-no', textContent: 'Cancel' });
+  ok.addEventListener('click', () => closeSheet(true));
+  no.addEventListener('click', () => closeSheet(false));
+  const why = text || (env === 'live' ? 'This is the live site. Real users will see the change.' : '');
+  return openSheet({ title, text: why, actions: [ok, no] });
+}
+
+export function note(text) {
+  return el('p', { className: 'note', textContent: text });
+}
+
 export function shortRelease(release) {
   return String(release).replace(/\s*\(Build:.*\)\s*$/, '');
 }

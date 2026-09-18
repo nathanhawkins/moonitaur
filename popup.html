@@ -23,6 +23,11 @@
     </section>
 
     <div id="view-moodle" class="moodle" hidden>
+      <div class="loginas" id="loginas" role="status" hidden>
+        <span>You are logged in as someone else.</span>
+        <button class="primary" id="return-admin">Return to admin</button>
+      </div>
+
       <button class="banner" id="banner" aria-haspopup="dialog" disabled>
         <span class="banner-version" id="version"><span class="sk sk-dark" style="width: 132px; height: 20px"></span></span>
         <span class="banner-update">
@@ -39,10 +44,16 @@
 
       <nav class="tabs" role="tablist" aria-label="Sections" id="tabs">
         <button role="tab" id="tab-go" aria-controls="panel-go" aria-selected="true">Go to</button>
+        <button role="tab" id="tab-site" aria-controls="panel-site" aria-selected="false" hidden>Site</button>
       </nav>
       <div class="tabs filters" role="radiogroup" aria-label="Search in" id="filters" hidden></div>
 
       <main class="panels">
+        <section role="tabpanel" id="panel-site" aria-labelledby="tab-site" hidden>
+          <div class="stats" id="site-stats"><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div></div>
+          <div class="stack" id="site-meta"><span class="sk" style="width: 220px; height: 11px"></span></div>
+        </section>
+
         <section role="tabpanel" id="panel-go" aria-labelledby="tab-go">
           <div class="card list" id="links"></div>
           <div class="pair">
@@ -52,6 +63,17 @@
 
         <section id="results" class="card list" aria-label="Search results" hidden></section>
       </main>
+    </div>
+
+    <div class="iconbar" id="iconbar" hidden>
+      <button class="iconbar-item" id="site-status" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+        <span class="iconbar-label" id="site-status-label">Checking status</span>
+      </button>
+      <button class="iconbar-item" id="plugins-open">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6v4a2 2 0 1 0 0 4v4h-4a2 2 0 1 0-4 0H3V9h4a2 2 0 1 0 0-4H9z"/></svg>
+        <span class="iconbar-label" id="plugins-label">Plugins</span>
+      </button>
     </div>
 
     <footer class="foot" id="foot" hidden>

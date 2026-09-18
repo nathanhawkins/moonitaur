@@ -1,6 +1,7 @@
 import { guessEnv } from './moodle.js';
-import { probe, readVersion } from './site.js';
-import { $, el, openSheet, watchSheet, shortRelease } from './ui.js';
+import { probe, readVersion, request } from './site.js';
+import { $, el, status, openSheet, watchSheet, shortRelease } from './ui.js';
+import { setupAdmin } from './admin.js';
 import { setupSearch, isSearching, loadPins, renderGoTo, pinThisPage } from './search.js';
 
 const VERSION_TTL = 60 * 60 * 1000;
@@ -34,7 +35,7 @@ const app = {
   }
 };
 
-const TABS = ['go'];
+const TABS = ['site', 'go'];
 let currentTab = 'go';
 
 const visibleTabs = () => TABS.filter((id) => !$(`tab-${id}`).hidden);
@@ -159,7 +160,9 @@ async function showSiteSheet() {
     title: ctx.wwwroot.replace(/^https?:\/\//, ''),
     tall: true,
     body: [
-      el('div', { className: 'stack' }, el('span', { className: 'card-title', textContent: 'Environment' }), pick),
+      el('div', { className: 'stack' },
+        el('span', { className: 'card-title', textContent: 'Environment' }), pick,
+        el('p', { className: 'note', textContent: 'Live sites ask before every change.' })),
       el('label', { className: 'stack' }, el('span', { className: 'card-title', textContent: 'Notes' }), notes)
     ]
   });
@@ -229,6 +232,28 @@ function restore(last) {
   reopen();
 }
 
+// no way back from log in as, and logging out ends the admin session too. Log out and
+// reopen the start page: Moodle asks for a login, then sends you back there.
+function showReturnToAdmin() {
+  $('loginas').hidden = false;
+  if (app.ctx.loggedInAsName) $('loginas').querySelector('span').textContent = `You are logged in as ${app.ctx.loggedInAsName}.`;
+  const back = async () => {
+    const { loginasReturn = {} } = await chrome.storage.local.get('loginasReturn');
+    const target = loginasReturn[app.ctx.wwwroot] || `${app.ctx.wwwroot}/${app.ctx.admin}/user.php`;
+    status('Logging out…');
+    try {
+      await request(app.tab.id, `${app.ctx.wwwroot}/login/logout.php?sesskey=${encodeURIComponent(app.ctx.sesskey)}`);
+    } catch (e) {
+      return status(e.message, 'bad');
+    }
+    delete loginasReturn[app.ctx.wwwroot];
+    await chrome.storage.local.set({ loginasReturn });
+    app.navigate(target, false);
+  };
+  $('return-admin').addEventListener('click', back);
+  app.actions.push(() => [{ group: 'Action', label: 'Return to admin', run: back }]);
+}
+
 function showSignedOut() {
   $('view-signedout').hidden = false;
   const login = `${app.ctx.wwwroot}/login/index.php`;
@@ -265,6 +290,8 @@ async function init() {
   if (!ctx.signedIn) return showSignedOut();
   $('view-moodle').hidden = false;
 
+  $('tab-site').hidden = !ctx.hasAdmin;
+
   const { lastView } = await chrome.storage.session.get('lastView');
   showTab('go');
   await loadPins();
@@ -272,7 +299,10 @@ async function init() {
   $('pin-page').addEventListener('click', pinThisPage);
   $('jump').focus();
 
+  if (ctx.loggedInAs) showReturnToAdmin();
+
   const work = [showVersion(false)];
+  if (!$('tab-site').hidden) work.push(setupAdmin(app));
   restore(lastView);
   await Promise.all(work);
 }

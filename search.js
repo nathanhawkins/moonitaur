@@ -3,6 +3,7 @@
 import { jumpLinks, filterLinks } from './moodle.js';
 import { service, fetchDoc, OldMoodleError } from './site.js';
 import { $, el } from './ui.js';
+import { logInAs } from './admin.js';
 
 const PLUGINS_TTL = 6 * 60 * 60 * 1000;
 const PER_GROUP = 5;
@@ -36,6 +37,14 @@ function renderFilters() {
     });
     return b;
   }));
+}
+
+export function focusSearch(which) {
+  filter = which;
+  const label = filters().find(([id]) => id === which)?.[1] || 'everything';
+  $('jump').placeholder = `Search ${label.toLowerCase()}`;
+  $('jump').focus();
+  render();
 }
 
 const DEFAULT_PLACEHOLDER = 'Search courses, people, plugins, pages';
@@ -73,7 +82,7 @@ async function people(text) {
 }
 
 /** the plugins page is heavy, so its list is kept for a few hours per site. */
-async function pluginList() {
+export async function pluginList() {
   const key = `plugins:${app.ctx.wwwroot}`;
   const { [key]: cached } = await chrome.storage.local.get(key);
   if (cached && Date.now() - cached.at < PLUGINS_TTL) return cached.list;
@@ -173,7 +182,9 @@ function personItem(person) {
   const profile = el('a', { href: `${app.ctx.wwwroot}/user/profile.php?id=${person.id}` },
     el('span', { className: 'tool-text' }, el('span', { className: 'label', textContent: person.fullname }), el('span', { className: 'detail', textContent: extra })));
   profile.addEventListener('click', (e) => { e.preventDefault(); app.navigate(profile.href, e.metaKey || e.ctrlKey); });
-  return el('div', { className: 'person' }, profile);
+  const loginas = el('button', { className: 'link', textContent: 'Log in as', ariaLabel: `Log in as ${person.fullname}` });
+  loginas.addEventListener('click', () => logInAs(person));
+  return el('div', { className: 'person' }, profile, loginas);
 }
 
 function pluginItem(plugin) {
