@@ -180,3 +180,16 @@ export function filterLinks(links, query) {
     return words.every((w) => hay.includes(w));
   });
 }
+
+/** editmode.php flips $USER->editing and redirects back to pageurl. */
+export function editModeUrl(ctx, on) {
+  // before 4.0 the page's own "Turn editing on/off" button is the switch
+  if (ctx.legacyEditUrl) return ctx.legacyEditUrl;
+  const q = new URLSearchParams({
+    setmode: on ? '1' : '0',
+    context: String(ctx.contextId),
+    pageurl: ctx.url,
+    sesskey: ctx.sesskey
+  });
+  return `${ctx.wwwroot}/editmode.php?${q}`;
+}

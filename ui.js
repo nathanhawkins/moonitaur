@@ -97,10 +97,32 @@ export function confirmAction(env, title, { always = false, text, yes = 'Do it' 
   return openSheet({ title, text: why, actions: [ok, no] });
 }
 
+export function toolRow(label, detail, onClick) {
+  const row = el('button', { className: 'tool' },
+    el('span', { className: 'tool-text' }, el('span', { className: 'label', textContent: label }), detail ? el('span', { className: 'detail', textContent: detail }) : null),
+    chevron());
+  row.addEventListener('click', onClick);
+  return row;
+}
+
+export function chevron() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = '<path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+  return svg;
+}
+
 export function note(text) {
   return el('p', { className: 'note', textContent: text });
 }
 
 export function shortRelease(release) {
   return String(release).replace(/\s*\(Build:.*\)\s*$/, '');
+}
+
+export function formatDateTime(seconds) {
+  return new Date(seconds * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 }

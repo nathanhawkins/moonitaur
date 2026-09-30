@@ -1,6 +1,7 @@
 import { guessEnv } from './moodle.js';
 import { probe, readVersion, request } from './site.js';
 import { $, el, status, openSheet, watchSheet, shortRelease } from './ui.js';
+import { setupCourse, switchBackButton } from './course.js';
 import { setupAdmin } from './admin.js';
 import { setupSearch, isSearching, loadPins, renderGoTo, pinThisPage } from './search.js';
 
@@ -35,7 +36,7 @@ const app = {
   }
 };
 
-const TABS = ['site', 'go'];
+const TABS = ['course', 'site', 'go'];
 let currentTab = 'go';
 
 const visibleTabs = () => TABS.filter((id) => !$(`tab-${id}`).hidden);
@@ -184,6 +185,7 @@ function remember() {
   chrome.storage.session.set({
     lastView: {
       wwwroot: app.ctx.wwwroot,
+      courseId: app.ctx.courseId,
       tab: currentTab,
       query: $('jump').value,
       view: openView,
@@ -227,7 +229,7 @@ function restore(last) {
     $('jump').dispatchEvent(new Event('input'));
   }
   const reopen = last.view && app.views[last.view];
-  if (!reopen) return;
+  if (!reopen || (last.view.startsWith('course-') && last.courseId !== app.ctx.courseId)) return;
   pendingFields = { view: last.view, values: last.fields };
   reopen();
 }
@@ -290,6 +292,7 @@ async function init() {
   if (!ctx.signedIn) return showSignedOut();
   $('view-moodle').hidden = false;
 
+  $('tab-course').hidden = !(ctx.courseId && (ctx.canEdit || ctx.hasAdmin)) || ctx.switchedRole;
   $('tab-site').hidden = !ctx.hasAdmin;
 
   const { lastView } = await chrome.storage.session.get('lastView');
@@ -297,11 +300,13 @@ async function init() {
   await loadPins();
   renderGoTo();
   $('pin-page').addEventListener('click', pinThisPage);
+  if (ctx.switchedRole && ctx.courseId) $('panel-go').prepend(switchBackButton(app));
   $('jump').focus();
 
   if (ctx.loggedInAs) showReturnToAdmin();
 
   const work = [showVersion(false)];
+  if (!$('tab-course').hidden) work.push(setupCourse(app));
   if (!$('tab-site').hidden) work.push(setupAdmin(app));
   restore(lastView);
   await Promise.all(work);

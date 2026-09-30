@@ -77,7 +77,7 @@ export async function fetchDoc(tabId, url) {
 }
 
 // functions newer than Moodle 3.9; older sites do not have them in their function list
-const ADDED_IN = { core_user_search_identity: '3.11' };
+const ADDED_IN = { core_courseformat_get_state: '4.0', core_courseformat_update_course: '4.0', core_user_search_identity: '3.11' };
 
 export class OldMoodleError extends Error {
   constructor(version) {
@@ -105,6 +105,25 @@ export async function service(tabId, ctx, methodname, args) {
     throw new Error(ex.message || `Moodle refused ${methodname}.`);
   }
   return first.data;
+}
+
+/** reads a Moodle form page and returns its fields, so a submit keeps Moodle's own hidden values. */
+export async function readForm(tabId, url, selector) {
+  const page = await request(tabId, url);
+  if (landedOnLogin(page)) throw new NotAdminError();
+  const doc = parse(page.html);
+  const form = doc.querySelector(selector);
+  // a permission error page names the capability that is missing
+  if (!form) throw new Error(doc.querySelector('.errormessage')?.textContent.trim() || 'Moodle did not show the expected form.');
+  const fields = {};
+  for (const input of form.querySelectorAll('input, select, textarea')) {
+    if (!input.name || input.disabled) continue;
+    if ((input.type === 'checkbox' || input.type === 'radio') && !input.checked) continue;
+    if (input.type === 'submit' || input.type === 'button') continue;
+    fields[input.name] = input.value;
+  }
+  const action = new URL(form.getAttribute('action') || page.url, page.url).href;
+  return { fields, action, doc, form };
 }
 
 export class NotAdminError extends Error {

@@ -45,10 +45,19 @@
       <nav class="tabs" role="tablist" aria-label="Sections" id="tabs">
         <button role="tab" id="tab-go" aria-controls="panel-go" aria-selected="true">Go to</button>
         <button role="tab" id="tab-site" aria-controls="panel-site" aria-selected="false" hidden>Site</button>
+        <button role="tab" id="tab-course" aria-controls="panel-course" aria-selected="false" hidden>Course</button>
       </nav>
       <div class="tabs filters" role="radiogroup" aria-label="Search in" id="filters" hidden></div>
 
       <main class="panels">
+        <section role="tabpanel" id="panel-course" aria-labelledby="tab-course" hidden>
+          <div class="pair">
+            <button class="outline" id="view-as" hidden>View as student</button>
+            <button class="outline" id="editmode" hidden></button>
+          </div>
+          <div class="card list" id="course-tools"></div>
+        </section>
+
         <section role="tabpanel" id="panel-site" aria-labelledby="tab-site" hidden>
           <div class="stats" id="site-stats"><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div><div class="stat"><span class="sk" style="width: 60px; height: 11px"></span><span class="sk" style="width: 48px; height: 20px"></span></div></div>
           <div class="stack" id="site-meta"><span class="sk" style="width: 220px; height: 11px"></span></div>

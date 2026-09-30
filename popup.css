@@ -270,6 +270,16 @@ kbd { font: inherit; font-size: 11.5px; padding: 1px 6px; border-radius: 5px; ba
 .outline:disabled { border-color: var(--line); color: var(--muted); }
 .primary:disabled { opacity: .6; }
 
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+}
+.chips [aria-pressed="true"] { border-color: var(--accent); background: var(--track); font-weight: 600; }
+
 /* lists: go to and search results */
 
 .list a, .list button {
@@ -389,6 +399,8 @@ kbd { font: inherit; font-size: 11.5px; padding: 1px 6px; border-radius: 5px; ba
 .sheet-body dl div + div { border-top: 1px solid var(--rule); }
 .sheet-body dt { flex: 1; color: var(--muted); }
 .sheet-body dd { margin: 0; }
+.callout { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--track); }
+.callout strong { display: block; font-weight: 600; }
 .sheet-actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; }
 .sheet-actions a, .sheet-actions button { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .sheet-actions .primary { height: 40px; border-radius: 10px; }
@@ -452,8 +464,29 @@ kbd { font: inherit; font-size: 11.5px; padding: 1px 6px; border-radius: 5px; ba
 .person:hover { background: var(--hover); }
 .person .link { color: var(--accent); font-weight: 600; }
 
-ul.plain { padding-left: 18px; color: var(--muted); }
-ul.plain li { margin: 2px 0; overflow-wrap: anywhere; }
+details.card { padding: 0; }
+details.card > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  cursor: pointer;
+  list-style: none;
+}
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary .label { font-weight: 600; }
+details.card[open] > summary { border-bottom: 1px solid var(--rule); }
+details.card > .chips, details.card > .note, details.card > ul { margin: 10px 12px; }
+details.cm { border-top: 1px solid var(--rule); }
+details.cm:first-of-type { border-top: 0; }
+details.cm > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; cursor: pointer; list-style: none; }
+details.cm > summary::-webkit-details-marker { display: none; }
+details.cm > .chips { padding: 0 12px 10px; }
+details.cm .tool-text .label { font-weight: 500; }
+.chips button { padding: 5px 10px; font-size: 12.5px; }
+.issue ul, ul.plain { padding-left: 18px; color: var(--muted); }
+.issue li, ul.plain li { margin: 2px 0; overflow-wrap: anywhere; }
 ul.plain { margin: 0; padding-left: 0; list-style: none; color: var(--text); }
 
 .form input, .sheet input[type="text"], .sheet input[type="url"], .sheet input[type="date"], .sheet input[type="datetime-local"], .sheet select, .sheet textarea {
