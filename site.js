@@ -1,6 +1,8 @@
 // requests run inside the tab as the signed-in user, so Moodle does its own permission checks
 
-import { pageContext, parseRelease, parsePendingUpgrade } from './moodle.js';
+import { pageContext, parseRelease, parsePendingUpgrade, classifyUpdates, branchOf } from './moodle.js';
+
+const UPDATES_API = 'https://download.moodle.org/api/1.3/updates.php';
 
 function probePage() {
   const marker = 'M.cfg = ';
@@ -153,4 +155,18 @@ export async function readVersion(tabId, ctx) {
   if (pending) return { state: 'pending', ...pending };
   const release = parseRelease(res.html);
   return release ? { state: 'ok', ...release } : { state: 'denied' };
+}
+
+// same request Moodle's update checker makes: version and branch only
+export async function checkUpdates(current) {
+  const body = new URLSearchParams({
+    format: 'json',
+    version: current.version,
+    branch: branchOf(current.release)
+  });
+  const res = await fetch(UPDATES_API, { method: 'POST', body });
+  if (!res.ok) throw new Error(`moodle.org answered ${res.status}`);
+  const json = await res.json();
+  if (json.status !== 'OK') throw new Error('moodle.org did not return updates');
+  return classifyUpdates(json, current);
 }

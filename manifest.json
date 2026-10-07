@@ -1,13 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Moonitaur",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Tools for Moodle admins and teachers, from any page.",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
     "scripting",
     "storage"
+  ],
+  "host_permissions": [
+    "https://download.moodle.org/*"
   ],
   "action": {
     "default_popup": "popup.html",

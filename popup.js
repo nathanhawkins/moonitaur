@@ -1,11 +1,12 @@
-import { guessEnv } from './moodle.js';
-import { probe, readVersion, request } from './site.js';
+import { guessEnv, branchOf } from './moodle.js';
+import { probe, readVersion, checkUpdates, request } from './site.js';
 import { $, el, status, openSheet, watchSheet, shortRelease } from './ui.js';
 import { setupCourse, switchBackButton } from './course.js';
 import { setupAdmin } from './admin.js';
 import { setupSearch, isSearching, loadPins, renderGoTo, pinThisPage } from './search.js';
 
 const VERSION_TTL = 60 * 60 * 1000;
+const UPDATES_TTL = 12 * 60 * 60 * 1000;
 const ENV_LABELS = { local: 'Local site', staging: 'Staging site', live: 'Live site' };
 const ICONS = {
   moodle: { path: { 16: 'icons/16.png', 32: 'icons/32.png' }, title: 'Moonitaur: this is a Moodle site' },
@@ -79,6 +80,7 @@ $('tabs').addEventListener('keydown', (e) => {
 setupSearch(app, renderPanels);
 
 let versionInfo = null;
+let updateInfo = null;
 
 function setBanner(version, title, sub, clickable) {
   $('version').textContent = version;
@@ -92,12 +94,21 @@ function renderBanner() {
   if (!v) return;
   if (v.state === 'pending') return setBanner('Upgrade waiting', `Moodle ${shortRelease(v.release)}`, 'Finish the upgrade', true);
   if (v.state !== 'ok') return setBanner('Moodle', 'Version hidden', 'Admins only', false);
-  setBanner(`Moodle ${shortRelease(v.release)}`, 'Build', buildOf(v.release), false);
+  const current = `Moodle ${shortRelease(v.release)}`;
+  if (!updateInfo) return setBanner(current, 'Checking moodle.org', '', false);
+  if (updateInfo.error) return setBanner(current, 'Update check failed', 'Try again', true);
+  if (updateInfo.patch) return setBanner(current, `${shortRelease(updateInfo.patch.release)} is available`, 'See what changed', true);
+  if (updateInfo.newer) return setBanner(current, 'Up to date', `${shortRelease(updateInfo.newer.release)} is out`, true);
+  setBanner(current, 'Up to date', `Newest ${branchOf(v.release)} release`, false);
 }
 
 function buildOf(release) {
   const m = /\(Build:\s*([^)]+)\)/.exec(release);
   return m ? m[1] : '';
+}
+
+function detailRows(rows) {
+  return el('dl', {}, ...rows.map(([label, value]) => el('div', {}, el('dt', { textContent: label }), el('dd', {}, value))));
 }
 
 function showVersionSheet() {
@@ -112,9 +123,45 @@ function showVersionSheet() {
       actions: [finish]
     });
   }
+  if (updateInfo.error) return showVersion(true);
+
+  const newer = updateInfo.newer;
+  const target = updateInfo.patch || newer;
+  const newerNote = updateInfo.patch && newer && el('div', { className: 'callout' },
+    el('strong', { textContent: `${shortRelease(newer.release)} is out too` }),
+    'A new major version. Check your plugins support it before moving up.');
+  const released = target.date ? new Date(target.date * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const rows = [['Released', released], ['Build', buildOf(target.release)], ['Branch', branchOf(target.release)]].filter(([, value]) => value);
+  const notes = el('a', { className: 'primary', href: `https://moodledev.io/general/releases/${branchOf(target.release)}/${shortRelease(target.release)}`, target: '_blank', textContent: 'Read release notes' });
+  const download = el('a', { className: 'outline', href: target.download, target: '_blank', textContent: 'Download' });
+  openSheet({
+    title: `Moodle ${shortRelease(target.release)}`,
+    text: updateInfo.patch
+      ? `A fix release for ${branchOf(v.release)}. Your site runs ${shortRelease(v.release)}.`
+      : `A newer major version. Your site runs ${shortRelease(v.release)}, the newest ${branchOf(v.release)} release.`,
+    body: [detailRows(rows), newerNote],
+    actions: target.download ? [notes, download] : [notes]
+  });
 }
 
 $('banner').addEventListener('click', showVersionSheet);
+
+async function showUpdates(force) {
+  const key = `updates:${versionInfo.version}`;
+  let { [key]: cached } = await chrome.storage.local.get(key);
+  if (force || !cached || Date.now() - cached.at > UPDATES_TTL) {
+    updateInfo = null;
+    renderBanner();
+    try {
+      cached = { at: Date.now(), ...(await checkUpdates(versionInfo)) };
+      await chrome.storage.local.set({ [key]: cached });
+    } catch {
+      cached = { error: true };
+    }
+  }
+  updateInfo = cached;
+  renderBanner();
+}
 
 async function showVersion(force) {
   const key = `version:${app.ctx.wwwroot}`;
@@ -129,6 +176,7 @@ async function showVersion(force) {
   }
   versionInfo = cached;
   renderBanner();
+  if (cached.state === 'ok') await showUpdates(force);
 }
 
 function renderEnv() {

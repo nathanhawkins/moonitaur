@@ -1,5 +1,7 @@
 // no chrome.* or network in here, so the tests run it in node
 
+const STABLE = 200; // MATURITY_STABLE
+
 // match braces, not a regex: M.cfg values can contain braces and semicolons
 export function parseCfg(text) {
   if (typeof text !== 'string') return null;
@@ -90,6 +92,38 @@ export function parsePendingUpgrade(html) {
   if (!/name="confirmupgrade"/.test(html || '')) return null;
   const m = /<h2[^>]*>\s*Moodle\s+([^<]+?)\s*<\/h2>/.exec(html);
   return { release: m ? m[1] : '' };
+}
+
+/** "5.2.4 (Build: 20261005)" -> "5.2"; "6.0dev" -> "6.0". */
+export function branchOf(release) {
+  const m = /^(\d+)\.(\d+)/.exec(String(release || '').trim());
+  return m ? `${Number(m[1])}.${Number(m[2])}` : null;
+}
+
+/** the update API writes branches as "5.02"; release strings say "5.2". */
+export function normalizeBranch(branch) {
+  const [major, minor] = String(branch).split('.');
+  return `${Number(major)}.${Number(minor || 0)}`;
+}
+
+function compareBranch(a, b) {
+  const [am, an] = a.split('.').map(Number);
+  const [bm, bn] = b.split('.').map(Number);
+  return am - bm || an - bn;
+}
+
+// newer point release on this branch, and the newest stable branch after it
+export function classifyUpdates(response, current) {
+  const branch = branchOf(current && current.release);
+  const core = (response && response.updates && response.updates.core) || [];
+  if (!branch) return { patch: null, newer: null };
+  const stable = core
+    .filter((u) => u.maturity >= STABLE && Number(u.version) > Number(current.version))
+    .sort((a, b) => Number(b.version) - Number(a.version));
+  return {
+    patch: stable.find((u) => normalizeBranch(u.branch) === branch) || null,
+    newer: stable.find((u) => compareBranch(normalizeBranch(u.branch), branch) > 0) || null
+  };
 }
 
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$|\.(test|local|localhost|internal|ddev\.site|lndo\.site)$/;
