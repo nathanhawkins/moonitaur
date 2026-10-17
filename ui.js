@@ -115,6 +115,14 @@ export function chevron() {
   return svg;
 }
 
+export function switchButton(label, on, onClick) {
+  const toggle = el('button', { className: 'switch', ariaLabel: label });
+  toggle.setAttribute('role', 'switch');
+  toggle.setAttribute('aria-checked', String(on));
+  toggle.addEventListener('click', onClick);
+  return toggle;
+}
+
 export function note(text) {
   return el('p', { className: 'note', textContent: text });
 }

@@ -137,9 +137,56 @@ export function guessEnv(hostname) {
   return 'live';
 }
 
+/** Chrome match patterns cannot carry a port, so a grant covers every port on the host. */
+export function hostPattern(wwwroot) {
+  const url = new URL(wwwroot);
+  return `${url.protocol}//${url.hostname}/*`;
+}
+
 /** is this URL inside the Moodle install at wwwroot (which may live in a subdirectory)? */
 export function underRoot(url, wwwroot) {
   return url === wwwroot || String(url).startsWith(`${wwwroot}/`) || String(url).startsWith(`${wwwroot}?`);
+}
+
+/** `query` is what admin/search.php is asked for; each search returns a form holding the setting. */
+export const DEV_SETTINGS = [
+  { name: 'debug', query: 'debug', label: 'Debug messages' },
+  { name: 'debugdisplay', query: 'debug', label: 'Display debug messages' },
+  { name: 'perfdebug', query: 'debug', label: 'Performance info' },
+  { name: 'debugstringids', query: 'debug', label: 'Show string identifiers' },
+  { name: 'themedesignermode', query: 'themedesignermode', label: 'Theme designer mode' },
+  { name: 'cachejs', query: 'cachejs', label: 'Cache JavaScript' }
+];
+
+export const PURGE_OPTIONS = [
+  { name: 'theme', label: 'Themes' },
+  { name: 'js', label: 'JavaScript' },
+  { name: 'lang', label: 'Language strings' },
+  { name: 'template', label: 'Templates' },
+  { name: 'courses', label: 'Courses' },
+  { name: 'filter', label: 'Text filters' },
+  { name: 'muc', label: 'MUC caches' },
+  { name: 'other', label: 'Other' }
+];
+
+/** "DEVELOPER: extra Moodle debug messages for developers" -> "Developer"; the full text stays in the tooltip. */
+export function shortChoice(label) {
+  const head = String(label).split(':')[0].trim();
+  return head === head.toUpperCase() ? head.charAt(0) + head.slice(1).toLowerCase() : head;
+}
+
+/** `s_` + plugin + `_` + name; core settings have an empty plugin. */
+export function settingField(name) {
+  return `s__${name}`;
+}
+
+export function saveFields(setting, value, sesskey) {
+  return {
+    sesskey,
+    action: 'save-settings',
+    query: setting.query,
+    [settingField(setting.name)]: String(value)
+  };
 }
 
 // paths are relative to wwwroot

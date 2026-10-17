@@ -1,6 +1,9 @@
 // requests run inside the tab as the signed-in user, so Moodle does its own permission checks
 
-import { pageContext, parseRelease, parsePendingUpgrade, classifyUpdates, branchOf } from './moodle.js';
+import {
+  pageContext, parseRelease, parsePendingUpgrade, classifyUpdates, branchOf,
+  saveFields, settingField, DEV_SETTINGS
+} from './moodle.js';
 
 const UPDATES_API = 'https://download.moodle.org/api/1.3/updates.php';
 
@@ -169,4 +172,68 @@ export async function checkUpdates(current) {
   const json = await res.json();
   if (json.status !== 'OK') throw new Error('moodle.org did not return updates');
   return classifyUpdates(json, current);
+}
+
+function readSetting(doc, name) {
+  const fields = [...doc.getElementsByName(settingField(name))];
+  const el = fields.find((f) => f.type !== 'hidden');
+  if (!el) return null;
+  if (el.tagName === 'SELECT') {
+    return {
+      kind: 'select',
+      value: el.value,
+      options: [...el.options].map((o) => ({ value: o.value, label: o.textContent.trim() })),
+      locked: el.disabled
+    };
+  }
+  // a checkbox setting renders a hidden "no" input first; it is absent when forced in config.php.
+  const hidden = fields.find((f) => f.type === 'hidden');
+  const no = hidden ? hidden.value : '0';
+  return { kind: 'checkbox', on: el.checked, yes: el.value, no, value: el.checked ? el.value : no, locked: el.disabled };
+}
+
+export async function readSettings(tabId, ctx) {
+  const queries = [...new Set(DEV_SETTINGS.map((s) => s.query))];
+  const pages = await Promise.all(queries.map(async (query) => {
+    const res = await request(tabId, `${adminUrl(ctx, 'search.php')}?query=${encodeURIComponent(query)}`);
+    if (landedOnLogin(res)) throw new NotAdminError();
+    return [query, parse(res.html)];
+  }));
+  const docs = Object.fromEntries(pages);
+  const out = {};
+  for (const s of DEV_SETTINGS) out[s.name] = readSetting(docs[s.query], s.name);
+  if (Object.values(out).every((v) => v === null)) throw new NotAdminError();
+  return out;
+}
+
+/** saves one setting. Callers re-read afterwards: that read is the confirmation. */
+export async function writeSetting(tabId, ctx, setting, value) {
+  const res = await request(tabId, adminUrl(ctx, 'search.php'), 'POST', saveFields(setting, value, ctx.sesskey));
+  if (landedOnLogin(res)) throw new NotAdminError();
+  if (res.status >= 400) throw new Error(`Moodle answered ${res.status}`);
+}
+
+// purgecaches.php confirms with NOTIFY_INFO when it stays on its own page, which renders as alert-info
+function purged(res) {
+  if (landedOnLogin(res)) throw new NotAdminError();
+  return res.status < 400 && /alert-(info|success)/.test(res.html);
+}
+
+export async function purgeAll(tabId, ctx) {
+  const q = new URLSearchParams({ confirm: '1', sesskey: ctx.sesskey });
+  return purged(await request(tabId, `${adminUrl(ctx, 'purgecaches.php')}?${q}`));
+}
+
+export async function purgeSelected(tabId, ctx, names) {
+  const page = await request(tabId, adminUrl(ctx, 'purgecaches.php'));
+  if (landedOnLogin(page)) throw new NotAdminError();
+  const doc = parse(page.html);
+  const button = doc.querySelector('[name="purgeselectedcaches"]');
+  if (!button || !button.form) throw new Error('Moodle did not show the purge form.');
+  const fields = {};
+  for (const input of button.form.querySelectorAll('input[type="hidden"]')) fields[input.name] = input.value;
+  for (const name of names) fields[`purgeselectedoptions[${name}]`] = '1';
+  fields.purgeselectedcaches = button.value || '1';
+  const action = new URL(button.form.getAttribute('action') || page.url, page.url).href;
+  return purged(await request(tabId, action, 'POST', fields));
 }

@@ -3,6 +3,7 @@ import { probe, readVersion, checkUpdates, request } from './site.js';
 import { $, el, status, openSheet, watchSheet, shortRelease } from './ui.js';
 import { setupCourse, switchBackButton } from './course.js';
 import { setupAdmin } from './admin.js';
+import { setupDev, openDev } from './dev.js';
 import { setupSearch, isSearching, loadPins, renderGoTo, pinThisPage } from './search.js';
 
 const VERSION_TTL = 60 * 60 * 1000;
@@ -38,17 +39,20 @@ const app = {
 };
 
 const TABS = ['course', 'site', 'go'];
+const PANELS = [...TABS, 'dev'];
 let currentTab = 'go';
 
 const visibleTabs = () => TABS.filter((id) => !$(`tab-${id}`).hidden);
 
+/** "dev" is a panel without a tab: the code icon in the header opens it. */
 function showTab(name) {
   currentTab = name;
   for (const id of TABS) {
     const button = $(`tab-${id}`);
     button.setAttribute('aria-selected', String(id === name));
-    button.tabIndex = id === name ? 0 : -1;
+    button.tabIndex = id === name || (name === 'dev' && id === visibleTabs()[0]) ? 0 : -1;
   }
+  $('dev-open').setAttribute('aria-pressed', String(name === 'dev'));
   renderPanels();
   remember();
 }
@@ -57,7 +61,7 @@ function renderPanels() {
   const searching = isSearching();
   $('tabs').hidden = searching;
   $('filters').hidden = !searching;
-  for (const id of TABS) $(`panel-${id}`).hidden = searching || id !== currentTab;
+  for (const id of PANELS) $(`panel-${id}`).hidden = searching || id !== currentTab;
   $('results').hidden = !searching;
 }
 
@@ -78,6 +82,8 @@ $('tabs').addEventListener('keydown', (e) => {
 });
 
 setupSearch(app, renderPanels);
+app.showTab = showTab;
+$('dev-open').addEventListener('click', () => (currentTab === 'dev' ? showTab(visibleTabs()[0]) : openDev()));
 
 let versionInfo = null;
 let updateInfo = null;
@@ -271,7 +277,8 @@ setInterval(remember, 60 * 1000);
 
 function restore(last) {
   if (!last || Date.now() - last.at > LAST_VIEW_MS || last.wwwroot !== app.ctx.wwwroot) return;
-  if (visibleTabs().includes(last.tab)) showTab(last.tab);
+  if (last.tab === 'dev') app.views.dev?.();
+  else if (visibleTabs().includes(last.tab)) showTab(last.tab);
   if (last.query) {
     $('jump').value = last.query;
     $('jump').dispatchEvent(new Event('input'));
@@ -342,6 +349,7 @@ async function init() {
 
   $('tab-course').hidden = !(ctx.courseId && (ctx.canEdit || ctx.hasAdmin)) || ctx.switchedRole;
   $('tab-site').hidden = !ctx.hasAdmin;
+  $('dev-open').hidden = !ctx.hasAdmin;
 
   const { lastView } = await chrome.storage.session.get('lastView');
   showTab('go');
@@ -356,6 +364,7 @@ async function init() {
   const work = [showVersion(false)];
   if (!$('tab-course').hidden) work.push(setupCourse(app));
   if (!$('tab-site').hidden) work.push(setupAdmin(app));
+  if (!$('dev-open').hidden) work.push(setupDev(app));
   restore(lastView);
   await Promise.all(work);
 }
