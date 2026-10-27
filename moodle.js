@@ -274,3 +274,12 @@ export function editModeUrl(ctx, on) {
   });
   return `${ctx.wwwroot}/editmode.php?${q}`;
 }
+
+/** "in 4m", "in 1h 5m" for a revert timer. */
+export function untilLabel(at, now = Date.now()) {
+  const mins = Math.max(0, Math.ceil((at - now) / 60000));
+  if (mins < 60) return `in ${mins}m`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `in ${h}h ${m}m` : `in ${h}h`;
+}

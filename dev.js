@@ -1,7 +1,8 @@
 // behind an acknowledgement, which lasts 30 minutes on live sites
 
-import { DEV_SETTINGS, PURGE_OPTIONS, shortChoice } from './moodle.js';
+import { DEV_SETTINGS, PURGE_OPTIONS, shortChoice, hostPattern, untilLabel } from './moodle.js';
 import { readSettings, writeSetting, purgeAll, purgeSelected, fetchDoc, request, NotAdminError } from './site.js';
+import { siteReverts, recordRevert, clearRevert } from './reverts.js';
 import { $, el, status, confirmAction, toolRow, note, openSheet, closeSheet, switchButton } from './ui.js';
 import { showAnySetting, showCompare } from './settings.js';
 
@@ -111,7 +112,9 @@ function lockedText(state) {
   return `${shown}, set in config.php`;
 }
 
-function renderSettings() {
+async function renderSettings() {
+  const reverts = await siteReverts(app.ctx.wwwroot);
+  const timer = (name) => reverts[name] ? el('span', { className: 'timer', textContent: `turns back ${untilLabel(reverts[name].at)}` }) : null;
   const cards = [];
   const rows = el('div', { className: 'card rows' });
 
@@ -130,7 +133,7 @@ function renderSettings() {
         group.append(option);
       }
       const head = el('div', { className: 'card-head' }, el('span', { className: 'card-title', textContent: setting.label }),
-        state.locked ? el('span', { className: 'timer', textContent: lockedText(state) }) : null);
+        state.locked ? el('span', { className: 'timer', textContent: lockedText(state) }) : timer(setting.name));
       const card = el('div', { className: 'card stack setting' }, head, group);
       card.dataset.name = setting.name;
       cards.push(card);
@@ -142,6 +145,7 @@ function renderSettings() {
       const row = el('div', { className: 'row setting' }, el('span', {}, el('span', { className: 'name', textContent: setting.label })));
       row.dataset.name = setting.name;
       if (state.locked) row.append(el('span', { className: 'locked', textContent: lockedText(state) }));
+      else row.append(timer(setting.name) || '');
       row.append(toggle);
       rows.append(row);
     }
@@ -159,12 +163,20 @@ async function loadSettings() {
     $('settings').replaceChildren(note(text));
     return;
   }
-  renderSettings();
+  await renderSettings();
 }
 
-/** saves a setting, then reads it back: Moodle can refuse a value without saying so. Shared with the any-setting sheet. */
-export async function saveSetting({ label, value, write, reread }) {
+/** saves a setting and, on non-local sites, schedules it to turn back. Shared with the any-setting sheet. */
+export async function saveWithRevert({ name, label, before, value, write, reread }) {
+  const minutes = Number($('revert-minutes').value);
+  const timed = minutes > 0 && app.site.env !== 'local';
   if (!(await confirmAction(app.site.env, `Change ${label}?`))) return false;
+
+  // host access lets the worker revert while this popup is closed; asked while the click still counts as a gesture
+  const grant = timed
+    ? chrome.permissions.request({ origins: [hostPattern(app.ctx.wwwroot)] }).catch(() => false)
+    : Promise.resolve(true);
+
   status('Saving…');
   let after;
   try {
@@ -178,13 +190,26 @@ export async function saveSetting({ label, value, write, reread }) {
     status(`Moodle did not accept that change to ${label}.`, 'bad');
     return false;
   }
-  status('Saved.', 'ok');
+
+  const pending = (await siteReverts(app.ctx.wwwroot))[name];
+  if (pending && String(pending.value) === String(value)) {
+    await clearRevert(app.ctx.wwwroot, name);
+    status('Saved. Back to where it started.', 'ok');
+  } else if (timed) {
+    await recordRevert(app.ctx.wwwroot, name, before, minutes, write.revert);
+    const reach = (await grant) ? '' : ' Open Moonitaur here after that to apply it.';
+    status(`Saved. Turns back in ${minutes} min.${reach}`, 'ok');
+  } else {
+    status('Saved.', 'ok');
+  }
   return true;
 }
 
 async function change(setting, value) {
-  await saveSetting({
+  await saveWithRevert({
+    name: setting.name,
     label: setting.label,
+    before: settings[setting.name].value,
     value,
     write: (v) => writeSetting(app.tab.id, app.ctx, setting, v),
     reread: async () => {
@@ -192,7 +217,7 @@ async function change(setting, value) {
       return settings[setting.name] && settings[setting.name].value;
     }
   });
-  renderSettings();
+  await renderSettings();
 }
 
 function devActions() {
@@ -249,7 +274,7 @@ async function open() {
   isOpen = true;
   $('dev-tools').hidden = false;
   $('dev-list').replaceChildren(
-    toolRow('Change any setting', 'Find an admin setting and change it', () => showAnySetting(app)),
+    toolRow('Change any setting', 'Find an admin setting, change it, turn it back later', () => showAnySetting(app)),
     toolRow('Compare with another site', 'Same settings, side by side with staging or live', () => showCompare(app)),
     toolRow('Page details', 'Course, context, page type, session key', showFacts)
   );
@@ -273,8 +298,13 @@ export async function openDev() {
   app.showTab('dev');
 }
 
-export async function setupDev(shared) {
+export async function setupDev(shared, prefs) {
   app = shared;
+  $('revert-minutes').value = String(prefs.revertMinutes ?? 30);
+  $('revert-minutes').addEventListener('change', async (e) => {
+    const { prefs: saved = {} } = await chrome.storage.local.get('prefs');
+    chrome.storage.local.set({ prefs: { ...saved, revertMinutes: Number(e.target.value) } });
+  });
   const ready = unlocked();
   const ifUnlocked = (run) => async () => { if (await ready) run(); };
   Object.assign(app.views, {

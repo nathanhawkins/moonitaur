@@ -1,7 +1,7 @@
 import { hostPattern } from './moodle.js';
 import { fetchDoc, request, parse, landedOnLogin } from './site.js';
 import { el, status, openSheet, note, switchButton } from './ui.js';
-import { saveSetting } from './dev.js';
+import { saveWithRevert } from './dev.js';
 
 /** settings on an admin/search.php page that have one plain control: a checkbox, a select or a text field. */
 export function parseSettings(doc) {
@@ -78,6 +78,7 @@ export function showAnySetting(app) {
   openSheet({
     view: 'setting',
     title: 'Change any setting',
+    text: 'Changes on staging and live turn back on the timer set in the Dev tab.',
     tall: true,
     body: [el('label', { className: 'search' }, input), results],
     focus: input
@@ -108,8 +109,11 @@ function editSetting(app, setting) {
     const write = (v) => request(app.tab.id, `${app.ctx.wwwroot}/${app.ctx.admin}/search.php`, 'POST', {
       sesskey: app.ctx.sesskey, action: 'save-settings', query, [setting.field]: String(v)
     });
-    const saved = await saveSetting({
+    write.revert = { query, field: setting.field };
+    const saved = await saveWithRevert({
+      name: setting.field,
       label: setting.label,
+      before: setting.value,
       value,
       write,
       reread: async () => (await findSettings(app, query)).find((s) => s.field === setting.field)?.value

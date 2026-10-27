@@ -1,5 +1,6 @@
 import { guessEnv, branchOf } from './moodle.js';
 import { probe, readVersion, checkUpdates, request } from './site.js';
+import { applyDue } from './reverts.js';
 import { $, el, status, openSheet, watchSheet, shortRelease } from './ui.js';
 import { setupCourse, switchBackButton } from './course.js';
 import { setupAdmin } from './admin.js';
@@ -351,6 +352,7 @@ async function init() {
   $('tab-site').hidden = !ctx.hasAdmin;
   $('dev-open').hidden = !ctx.hasAdmin;
 
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
   const { lastView } = await chrome.storage.session.get('lastView');
   showTab('go');
   await loadPins();
@@ -361,10 +363,24 @@ async function init() {
 
   if (ctx.loggedInAs) showReturnToAdmin();
 
+
+  // reverts the worker could not reach (no open tab, or no host access) are applied here
+  if (ctx.hasAdmin) {
+    try {
+      const restored = await applyDue(app.tab.id, ctx);
+      if (restored.length) {
+        status(`Timer ran out: restored ${restored.join(', ')}.`, 'ok');
+        chrome.action.setBadgeText({ text: '' });
+      }
+    } catch {
+      // not an admin any more
+    }
+  }
+
   const work = [showVersion(false)];
   if (!$('tab-course').hidden) work.push(setupCourse(app));
   if (!$('tab-site').hidden) work.push(setupAdmin(app));
-  if (!$('dev-open').hidden) work.push(setupDev(app));
+  if (!$('dev-open').hidden) work.push(setupDev(app, prefs));
   restore(lastView);
   await Promise.all(work);
 }

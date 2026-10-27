@@ -312,6 +312,9 @@ kbd { font: inherit; font-size: 11.5px; padding: 1px 6px; border-radius: 5px; ba
 .switch[aria-checked="true"]:active:not(:disabled)::after { transform: translateX(16px) scaleX(1.12); }
 .switch:disabled { opacity: .6; }
 
+.revert { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); padding: 0 2px; }
+.revert select { padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+
 /* lists: go to and search results */
 
 .list a, .list button {
