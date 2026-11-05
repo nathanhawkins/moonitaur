@@ -1,7 +1,7 @@
-import { guessEnv, branchOf } from './moodle.js';
+import { guessEnv, hostPattern, branchOf } from './moodle.js';
 import { probe, readVersion, checkUpdates, request } from './site.js';
 import { applyDue } from './reverts.js';
-import { $, el, status, openSheet, watchSheet, shortRelease } from './ui.js';
+import { $, el, status, openSheet, watchSheet, switchButton, shortRelease } from './ui.js';
 import { setupCourse, switchBackButton } from './course.js';
 import { setupAdmin } from './admin.js';
 import { setupDev, openDev } from './dev.js';
@@ -14,7 +14,25 @@ const ICONS = {
   moodle: { path: { 16: 'icons/16.png', 32: 'icons/32.png' }, title: 'Moonitaur: this is a Moodle site' },
   other: { path: { 16: 'icons/off-16.png', 32: 'icons/off-32.png' }, title: 'Moonitaur: not a Moodle page' }
 };
+const ALL_SITES = '*://*/*';
 const LAST_VIEW_MS = 15 * 60 * 1000;
+
+/** asks once for the access the automatic icon needs; Chrome shows its own prompt on Allow. */
+async function offerDetection() {
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  if (prefs.detectAsked || await chrome.permissions.contains({ origins: [ALL_SITES] })) return;
+  $('detect-ask').hidden = false;
+  const done = () => {
+    $('detect-ask').hidden = true;
+    savePrefs({ detectAsked: true });
+  };
+  $('detect-allow').addEventListener('click', async () => {
+    const granted = await chrome.permissions.request({ origins: [ALL_SITES] }).catch(() => false);
+    done();
+    status(granted ? 'The icon now turns green on Moodle sites by itself.' : 'Without it, the icon only changes after you open Moonitaur.', granted ? 'ok' : '');
+  });
+  $('detect-later').addEventListener('click', done);
+}
 
 // tab modules add their palette actions to `actions`
 const app = {
@@ -38,6 +56,11 @@ const app = {
     await chrome.storage.local.set({ sites });
   }
 };
+
+async function savePrefs(patch) {
+  const { prefs = {} } = await chrome.storage.local.get('prefs');
+  await chrome.storage.local.set({ prefs: { ...prefs, ...patch } });
+}
 
 const TABS = ['course', 'site', 'go'];
 const PANELS = [...TABS, 'dev'];
@@ -208,6 +231,21 @@ async function showSiteSheet() {
     pick.append(b);
   }
 
+  const ribbonOn = Boolean(app.site.ribbon) && await chrome.permissions.contains({ origins: [hostPattern(ctx.wwwroot)] });
+  const ribbon = switchButton('Ribbon on this site', ribbonOn, async () => {
+    const on = ribbon.getAttribute('aria-checked') !== 'true';
+    if (on) {
+      const granted = await chrome.permissions.request({ origins: [hostPattern(ctx.wwwroot)] }).catch(() => false);
+      if (!granted) return status('The ribbon needs access to this site.', 'bad');
+      await app.saveSite({ ribbon: true });
+      await chrome.scripting.executeScript({ target: { tabId: app.tab.id }, files: ['ribbon.js'] }).catch(() => {});
+    } else {
+      await app.saveSite({ ribbon: false });
+    }
+    ribbon.setAttribute('aria-checked', String(on));
+  });
+  ribbon.id = 'ribbon';
+
   const notes = el('textarea', { id: 'site-notes', rows: 5, value: app.site.notes || '', placeholder: 'Anything to remember about this site. Only stored in this browser.' });
   notes.addEventListener('change', () => app.saveSite({ notes: notes.value }));
 
@@ -219,6 +257,7 @@ async function showSiteSheet() {
       el('div', { className: 'stack' },
         el('span', { className: 'card-title', textContent: 'Environment' }), pick,
         el('p', { className: 'note', textContent: 'Live sites ask before every change.' })),
+      el('div', { className: 'card rows' }, el('div', { className: 'row' }, el('span', { textContent: 'Ribbon on this site' }), ribbon)),
       el('label', { className: 'stack' }, el('span', { className: 'card-title', textContent: 'Notes' }), notes)
     ]
   });
@@ -337,11 +376,12 @@ async function init() {
   const icon = app.ctx ? ICONS.moodle : ICONS.other;
   chrome.action.setIcon({ tabId: app.tab.id, path: icon.path }).catch(() => {});
   chrome.action.setTitle({ tabId: app.tab.id, title: icon.title }).catch(() => {});
+  await offerDetection();
   if (!app.ctx) return none('This tab is not a Moodle page.');
   const { ctx } = app;
 
   const { sites = {} } = await chrome.storage.local.get('sites');
-  app.site = sites[ctx.wwwroot] || { env: guessEnv(new URL(ctx.wwwroot).hostname) };
+  app.site = sites[ctx.wwwroot] || { env: guessEnv(new URL(ctx.wwwroot).hostname), ribbon: false };
   $('host').textContent = ctx.wwwroot.replace(/^https?:\/\//, '');
   renderEnv();
   $('foot').hidden = false;

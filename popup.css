@@ -583,6 +583,19 @@ ul.plain { margin: 0; padding-left: 0; list-style: none; color: var(--text); }
 /* search fields inside sheets stay put while their results scroll */
 .sheet-body > .search { position: sticky; top: 0; z-index: 1; flex: none; box-shadow: 0 0 0 6px var(--card); }
 
+.detect-ask {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 10px 16px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--track);
+}
+.detect-ask span { flex: 1 1 100%; font-weight: 600; }
+.detect-ask .primary { height: 32px; padding: 0 14px; border-radius: 9px; }
+
 /* site numbers */
 
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
