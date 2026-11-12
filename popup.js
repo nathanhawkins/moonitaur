@@ -6,6 +6,7 @@ import { setupCourse, switchBackButton } from './course.js';
 import { setupAdmin } from './admin.js';
 import { setupDev, openDev } from './dev.js';
 import { setupSearch, isSearching, loadPins, renderGoTo, pinThisPage } from './search.js';
+import { runA11yCheck } from './a11y.js';
 
 const VERSION_TTL = 60 * 60 * 1000;
 const UPDATES_TTL = 12 * 60 * 60 * 1000;
@@ -108,6 +109,10 @@ $('tabs').addEventListener('keydown', (e) => {
 setupSearch(app, renderPanels);
 app.showTab = showTab;
 $('dev-open').addEventListener('click', () => (currentTab === 'dev' ? showTab(visibleTabs()[0]) : openDev()));
+
+$('a11y-check').addEventListener('click', () => runA11yCheck(app));
+app.views.a11y = () => runA11yCheck(app);
+app.actions.push(() => [{ group: 'Action', label: 'Check this page for accessibility', run: () => runA11yCheck(app) }]);
 
 let versionInfo = null;
 let updateInfo = null;
