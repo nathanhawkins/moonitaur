@@ -393,9 +393,10 @@ async function init() {
   if (!ctx.signedIn) return showSignedOut();
   $('view-moodle').hidden = false;
 
+  const policy = await chrome.storage.managed.get('hideDevTools').catch(() => ({}));
   $('tab-course').hidden = !(ctx.courseId && (ctx.canEdit || ctx.hasAdmin)) || ctx.switchedRole;
   $('tab-site').hidden = !ctx.hasAdmin;
-  $('dev-open').hidden = !ctx.hasAdmin;
+  $('dev-open').hidden = !ctx.hasAdmin || policy.hideDevTools === true;
 
   const { prefs = {} } = await chrome.storage.local.get('prefs');
   const { lastView } = await chrome.storage.session.get('lastView');

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Moonitaur",
-  "version": "0.9.0",
-  "description": "Tools for Moodle admins and teachers, from any page.",
+  "name": "Moonitaur – Admin Toolkit for Moodle",
+  "version": "1.0.0",
+  "description": "Edit courses, check site health, purge caches and find anyone on your Moodle site, from any page. Built for admins and teachers.",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
@@ -30,10 +30,21 @@
       "128": "icons/off-128.png"
     }
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Open Moonitaur"
+    }
+  },
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
     "48": "icons/48.png",
     "128": "icons/128.png"
+  },
+  "storage": {
+    "managed_schema": "schema.json"
   }
 }
